@@ -1,36 +1,126 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# SecureMarket SQL Injection Lab
 
-## Getting Started
+Laboratorio educativo mínimo para la materia **Seguridad en el Desarrollo de Aplicaciones**.
 
-First, run the development server:
+Concentra una sola vulnerabilidad intencional:
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```text
+SQL Injection en la búsqueda de productos por identificador.
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+> Esta aplicación contiene una vulnerabilidad SQL Injection intencional. Solo debe utilizarse en equipos locales o entornos expresamente autorizados. No debe publicarse en Internet ni utilizarse para probar sistemas externos.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Requisitos
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- Node.js **20.9** o superior (recomendado 22 o 24 LTS)
+- npm (incluido con Node.js)
+- En caso de fallo al instalar `better-sqlite3`: herramientas de compilación C++ (ver guía de instalación)
 
-## Learn More
+## Instalación
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+npm run lab:setup
+npm run dev
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Abra:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```text
+http://127.0.0.1:3000
+```
 
-## Deploy on Vercel
+Guía completa (Windows / macOS / Linux, problemas comunes, Zen):
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- **[docs/INSTALACION.md](docs/INSTALACION.md)**
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`lab:setup` prepara el entorno; **no** inicia el servidor. Usted arranca con `npm run dev`.
+
+### Instalación manual
+
+```bash
+npm install
+```
+
+PowerShell:
+
+```powershell
+Copy-Item .env.example .env.local
+npm run lab:reset
+npm run dev
+```
+
+Bash:
+
+```bash
+cp .env.example .env.local
+npm run lab:reset
+npm run dev
+```
+
+## Páginas
+
+| Ruta | Descripción |
+| ---- | ----------- |
+| `/` | Inicio y estado del laboratorio |
+| `/productos` | Búsqueda por ID |
+| `/laboratorio/registros` | Panel IAST educativo |
+
+## Endpoint
+
+```text
+GET /api/products?id=1
+```
+
+## Modos
+
+| Variable | Valores | Efecto |
+| -------- | ------- | ------ |
+| `LAB_MODE` | `VULNERABLE` / `SECURE` | Consulta concatenada o parametrizada |
+| `IAST_ENABLED` | `true` / `false` | Guarda registros educativos |
+| `ZEN_ENABLED` | `true` / `false` | Aikido Zen (arranque standalone) |
+| `AIKIDO_BLOCK` | `true` / `false` | Bloqueo o solo detección |
+| `AIKIDO_TOKEN` | token | Reporte al panel de Aikido (solo en `.env.local`, nunca en Git) |
+
+Cualquier cambio en estas variables requiere reiniciar la aplicación.
+
+## Scripts
+
+```bash
+npm run lab:setup
+npm run dev
+npm run build
+npm run start
+npm run test
+npm run lint
+npm run lab:reset
+npm run lab:clear-traces
+npm run lab:verify
+```
+
+## Qué no se sube a GitHub
+
+Por seguridad y control docente, este repositorio **no incluye**:
+
+- `.env.local` ni tokens (Aikido u otros)
+- Bases SQLite ni registros IAST (se crean al hacer `lab:setup` / `lab:reset`)
+- Instructivos de prácticas, guías docente/estudiante y flujos detallados
+
+Esos materiales se entregan por el canal del curso. En el repo público solo queda la [guía de instalación](docs/INSTALACION.md).
+
+## Para alumnos
+
+```bash
+git clone <URL-DEL-REPOSITORIO> securemarket-lab
+cd securemarket-lab
+npm run lab:setup
+npm run dev
+```
+
+Abra http://127.0.0.1:3000
+
+## Advertencia permanente
+
+```text
+LABORATORIO EDUCATIVO VULNERABLE
+Úsese únicamente en localhost o en una red autorizada por el docente.
+```
