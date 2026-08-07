@@ -335,44 +335,18 @@ Ya está corregido en este laboratorio. Si aparece:
 
 ### Error: `Turbopack is not supported on this platform (win32/x64)`
 
-Aparece en algunos Windows 11 cuando Next intenta usar Turbopack sin bindings nativos.
-
-Este laboratorio ya fuerza Webpack en `npm run dev`. Si aún lo ve:
-
-1. Confirme que arranca con `npm run dev` (no con `npx next dev` a mano)
-2. Actualice el proyecto a la última versión del repo
-3. Ejecute:
-
-```powershell
-npm run lab:setup
-npm run dev
-```
+Aparece en algunos Windows 11 cuando Next intenta usar Turbopack sin bindings nativos.  
+Este laboratorio ya fuerza Webpack en `npm run dev`.
 
 ### Aviso Zen: `ESM app needs the library preloaded` / `Turbopack`
 
-Con `ZEN_ENABLED=true` el laboratorio **no** usa `next dev` + Turbopack: usa el servidor **standalone**.
+Con `ZEN_ENABLED=true` el laboratorio usa el servidor **standalone** (no Turbopack).  
+Si aparece un cuadro rojo de Aikido mencionando Turbopack/ESM, puede ignorarlo si la instancia aparece en el panel y los ataques SQLi se reportan en **Attacks/Events**.
 
-Si aún ve un cuadro rojo de Aikido mencionando Turbopack/ESM:
+### MODULE_NOT_FOUND (standalone / better-sqlite3 / firewall)
 
-1. Confirme que arrancó con `npm run dev` (no con `node .next/standalone/server.js` a mano sin preload)
-2. Ejecute `npm run lab:rebuild` y luego `npm run dev`
-3. Puede **ignorar** el aviso si el panel de Aikido muestra la instancia y, al probar SQLi, aparecen eventos en **Attacks/Events**
-
-La detección real de SQL Injection depende de que Zen envuelva `better-sqlite3`, no de ese mensaje.
-
-### MODULE_NOT_FOUND en Windows (standalone / better-sqlite3 / firewall)
-
-Causa frecuente: build incompleto o arranque desde otra carpeta.
-
-1. Abra la terminal **dentro** de la carpeta del proyecto (donde está `package.json`)
-2. Ejecute:
-
-```powershell
-npm run lab:rebuild
-npm run dev
-```
-
-No hace falta copiar carpetas con `xcopy`: el `postbuild` y el arranque lo hacen solos.
+Ejecute el laboratorio desde la carpeta del proyecto (`npm run lab:setup` y luego `npm run dev`).  
+Con Zen, si el standalone quedó incompleto, `npm run lab:rebuild` lo regenera.
 
 ### Aviso Zen: `HTTP server but no supported web framework`
 

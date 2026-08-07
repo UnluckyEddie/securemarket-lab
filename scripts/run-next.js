@@ -58,20 +58,74 @@ function stripAikidoRequire(nodeOptions) {
     .replace(/--require=@aikidosec\/firewall(?:\/instrument)?/g, "")
     .replace(/--require\s+@aikidosec\/firewall(?:\/instrument)?/g, "")
     .replace(/-r\s+@aikidosec\/firewall(?:\/instrument)?/g, "")
-    // Rutas absolutas a firewall también
-    .replace(/--require(?:=|\s+)["']?[^"'\s]*@aikidosec[\\/]+firewall[^"'\s]*/gi, "")
+    .replace(
+      /--require(?:=|\s+)["']?[^"'\s]*@aikidosec[\\/]+firewall[^"'\s]*/gi,
+      "",
+    )
     .replace(/\s+/g, " ")
     .trim();
 }
 
 function runNpmBuild(env) {
   const isWin = process.platform === "win32";
+  // package.json "build" ya aísla lockfiles padre vía build-lab.js
   return spawnSync(isWin ? "npm.cmd" : "npm", ["run", "build"], {
     cwd: process.cwd(),
     stdio: "inherit",
     shell: isWin,
     env,
   });
+}
+
+function ensureStandaloneBuild(env) {
+  const standaloneServer = path.join(
+    process.cwd(),
+    ".next",
+    "standalone",
+    "server.js",
+  );
+
+  if (fs.existsSync(standaloneServer)) {
+    return standaloneServer;
+  }
+
+  console.log(
+    "No hay build standalone. Ejecutando npm run build (requerido por Aikido Zen)...",
+  );
+  console.log(
+    "Esto puede tardar varios minutos la primera vez (normal en Windows).",
+  );
+
+  let build = runNpmBuild(env);
+  if (build.status !== 0) {
+    console.error("El build falló. No se puede iniciar Zen en modo standalone.");
+    process.exit(build.status || 1);
+  }
+
+  if (fs.existsSync(standaloneServer)) {
+    return standaloneServer;
+  }
+
+  // Segundo intento: limpiar .next y rebuild aislando lockfiles padre.
+  console.log(
+    "Standalone incompleto. Regenerando build de forma limpia...",
+  );
+  fs.rmSync(path.join(process.cwd(), ".next"), {
+    recursive: true,
+    force: true,
+  });
+  build = runNpmBuild(env);
+  if (build.status !== 0) {
+    console.error("El rebuild falló. No se puede iniciar Zen.");
+    process.exit(build.status || 1);
+  }
+
+  if (!fs.existsSync(standaloneServer)) {
+    console.error("No se pudo generar .next/standalone/server.js");
+    process.exit(1);
+  }
+
+  return standaloneServer;
 }
 
 function run(command, args, env) {
@@ -137,48 +191,13 @@ if (!zenEnabled) {
         : [nextBin, command];
   run(process.execPath, nextArgs, env);
 } else {
-  const standaloneServer = path.join(
-    process.cwd(),
-    ".next",
-    "standalone",
-    "server.js",
-  );
-
-  if (!fs.existsSync(standaloneServer)) {
-    console.log(
-      "No hay build standalone. Ejecutando npm run build (requerido por Aikido Zen)...",
-    );
-    console.log(
-      "Esto puede tardar varios minutos la primera vez (normal en Windows).",
-    );
-    const build = runNpmBuild(env);
-    if (build.status !== 0) {
-      console.error(
-        "El build falló. No se puede iniciar Zen en modo standalone.",
-      );
-      process.exit(build.status || 1);
-    }
-  }
-
-  if (!fs.existsSync(standaloneServer)) {
-    console.error("No se encontró .next/standalone/server.js tras el build.");
-    console.error(
-      "Pruebe: Remove-Item -Recurse -Force .next ; npm run build ; npm run dev",
-    );
-    process.exit(1);
-  }
+  const standaloneServer = ensureStandaloneBuild(env);
 
   const prepared = prepareStandaloneAssets();
   if (!prepared.ok) {
     console.error(
       "No se pudieron preparar los archivos del standalone. Falta: " +
         prepared.missing.join(", "),
-    );
-    console.error(
-      "Pruebe borrar el build y regenerarlo:\n" +
-        "  Remove-Item -Recurse -Force .next\n" +
-        "  npm run build\n" +
-        "  npm run dev",
     );
     process.exit(1);
   }
@@ -202,9 +221,5 @@ if (!zenEnabled) {
     "este laboratorio usa standalone + wrapRequire sobre better-sqlite3.",
   );
 
-  run(
-    process.execPath,
-    ["--require", zenPreload, standaloneServer],
-    env,
-  );
+  run(process.execPath, ["--require", zenPreload, standaloneServer], env);
 }
