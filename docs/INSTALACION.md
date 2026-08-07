@@ -200,7 +200,8 @@ ZEN_ENABLED="false"
 npm run dev
 ```
 
-Usa Next.js en modo desarrollo normal. Arranque rápido.
+Usa Next.js en modo desarrollo con **Webpack** (`next dev --webpack`).  
+En algunos Windows 11, Turbopack no tiene bindings nativos y falla; por eso el laboratorio fuerza Webpack siempre.
 
 ### Con Zen (cuando el docente lo indique)
 
@@ -216,16 +217,19 @@ npm run dev
 
 Con Zen activo, el laboratorio arranca el **servidor standalone** (vía oficial de Aikido para Next.js).
 
-- La **primera vez** puede ejecutar `npm run build` automáticamente (varios minutos).
+- La **primera vez** puede ejecutar `npm run build` automáticamente (varios minutos; normal en Windows 11).
 - Después reutiliza `.next/standalone` y arranca más rápido.
-- Si cambia mucho el código, vuelva a generar el build:
+- Tras el build, el laboratorio copia solo lo necesario (`@aikidosec/firewall`, `better-sqlite3`, `static`/`public`). No hace falta usar `xcopy` a mano.
+- Si el standalone quedó a medias o Zen no arranca:
 
 ```bash
-npm run build
+npm run lab:rebuild
 npm run dev
 ```
 
 El token de Aikido solo va en `.env.local` (nunca en Git). El docente proporcionará el token cuando haga falta.
+
+**Importante:** no cambie el preload a `@aikidosec/firewall/instrument`. Este laboratorio usa `@aikidosec/firewall` (wrapRequire) para detectar SQLi en `better-sqlite3`.
 
 ---
 
@@ -261,8 +265,9 @@ npm run lab:setup          # Instalación completa (no inicia el servidor)
 npm run lab:reset          # Recrea DB + limpia registros
 npm run lab:clear-traces   # Solo limpia registros
 npm run lab:verify         # Comprueba estado
+npm run lab:rebuild        # Borra .next y regenera standalone (útil en Windows)
 npm run dev                # Inicia en 127.0.0.1
-npm run build              # Build standalone (+ copia Zen)
+npm run build              # Build standalone (+ copia Zen y better-sqlite3)
 npm run test               # Pruebas unitarias
 npm run lint               # ESLint
 ```
@@ -328,13 +333,46 @@ Ya está corregido en este laboratorio. Si aparece:
 2. Use solo `npm run dev`  
 3. En PowerShell: `Remove-Item Env:NODE_OPTIONS -ErrorAction SilentlyContinue`
 
-### Aviso Zen: `ESM app needs the library preloaded`
+### Error: `Turbopack is not supported on this platform (win32/x64)`
 
-No debería aparecer con el arranque actual (standalone). Si aparece:
+Aparece en algunos Windows 11 cuando Next intenta usar Turbopack sin bindings nativos.
 
-1. Confirme `ZEN_ENABLED="true"`  
-2. Libere el puerto 3000  
-3. Ejecute `npm run build` y luego `npm run dev`
+Este laboratorio ya fuerza Webpack en `npm run dev`. Si aún lo ve:
+
+1. Confirme que arranca con `npm run dev` (no con `npx next dev` a mano)
+2. Actualice el proyecto a la última versión del repo
+3. Ejecute:
+
+```powershell
+npm run lab:setup
+npm run dev
+```
+
+### Aviso Zen: `ESM app needs the library preloaded` / `Turbopack`
+
+Con `ZEN_ENABLED=true` el laboratorio **no** usa `next dev` + Turbopack: usa el servidor **standalone**.
+
+Si aún ve un cuadro rojo de Aikido mencionando Turbopack/ESM:
+
+1. Confirme que arrancó con `npm run dev` (no con `node .next/standalone/server.js` a mano sin preload)
+2. Ejecute `npm run lab:rebuild` y luego `npm run dev`
+3. Puede **ignorar** el aviso si el panel de Aikido muestra la instancia y, al probar SQLi, aparecen eventos en **Attacks/Events**
+
+La detección real de SQL Injection depende de que Zen envuelva `better-sqlite3`, no de ese mensaje.
+
+### MODULE_NOT_FOUND en Windows (standalone / better-sqlite3 / firewall)
+
+Causa frecuente: build incompleto o arranque desde otra carpeta.
+
+1. Abra la terminal **dentro** de la carpeta del proyecto (donde está `package.json`)
+2. Ejecute:
+
+```powershell
+npm run lab:rebuild
+npm run dev
+```
+
+No hace falta copiar carpetas con `xcopy`: el `postbuild` y el arranque lo hacen solos.
 
 ### Aviso Zen: `HTTP server but no supported web framework`
 

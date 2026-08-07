@@ -2,14 +2,18 @@
  * Arranca Next.js con Aikido Zen cuando ZEN_ENABLED=true.
  *
  * Con Zen activo usa servidor standalone + precarga `@aikidosec/firewall`
- * (wrapRequire). Así se instrumenta better-sqlite3@12 y se detecta SQLi.
+ * (wrapRequire clásico). Así se instrumenta better-sqlite3@12 y se detecta SQLi.
+ * NO usar `/instrument` aquí: en este lab no envuelve better-sqlite3 de forma fiable.
+ *
  * El build debe ser webpack (`next build --webpack`), no Turbopack.
  */
 const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
-
-const ZEN_PRELOAD = "@aikidosec/firewall";
+const {
+  prepareStandaloneAssets,
+  getZenPreloadPath,
+} = require("./standalone-assets");
 
 function loadEnvLocal() {
   const envPath = path.join(process.cwd(), ".env.local");
@@ -54,36 +58,32 @@ function stripAikidoRequire(nodeOptions) {
     .replace(/--require=@aikidosec\/firewall(?:\/instrument)?/g, "")
     .replace(/--require\s+@aikidosec\/firewall(?:\/instrument)?/g, "")
     .replace(/-r\s+@aikidosec\/firewall(?:\/instrument)?/g, "")
+    // Rutas absolutas a firewall también
+    .replace(/--require(?:=|\s+)["']?[^"'\s]*@aikidosec[\\/]+firewall[^"'\s]*/gi, "")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-function ensureStandaloneZenCopy() {
-  const source = path.join(
-    process.cwd(),
-    "node_modules",
-    "@aikidosec",
-    "firewall",
-  );
-  const targetDir = path.join(
-    process.cwd(),
-    ".next",
-    "standalone",
-    "node_modules",
-    "@aikidosec",
-  );
-  const target = path.join(targetDir, "firewall");
-  if (!fs.existsSync(source)) {
-    return;
-  }
-  fs.mkdirSync(targetDir, { recursive: true });
-  fs.cpSync(source, target, { recursive: true });
+function runNpmBuild(env) {
+  const isWin = process.platform === "win32";
+  return spawnSync(isWin ? "npm.cmd" : "npm", ["run", "build"], {
+    cwd: process.cwd(),
+    stdio: "inherit",
+    shell: isWin,
+    env,
+  });
 }
 
 function run(command, args, env) {
   const child = spawn(command, args, {
+    cwd: process.cwd(),
     env,
     stdio: "inherit",
+    windowsHide: true,
+  });
+  child.on("error", (err) => {
+    console.error("No se pudo iniciar el proceso:", err.message);
+    process.exit(1);
   });
   child.on("exit", (code) => process.exit(code ?? 0));
 }
@@ -114,6 +114,7 @@ if (zenEnabled) {
 
 if (!zenEnabled) {
   console.log("Aikido Zen deshabilitado (ZEN_ENABLED=false).");
+  console.log("Arranque con Webpack (compatible con Windows 11).");
   const nextBin = path.join(
     process.cwd(),
     "node_modules",
@@ -122,15 +123,20 @@ if (!zenEnabled) {
     "bin",
     "next",
   );
+  if (!fs.existsSync(nextBin)) {
+    console.error(
+      "No se encontró Next.js. Ejecute primero: npm run lab:setup",
+    );
+    process.exit(1);
+  }
   const nextArgs =
     command === "dev"
-      ? [nextBin, "dev", "-H", hostname, "-p", port]
+      ? [nextBin, "dev", "--webpack", "-H", hostname, "-p", port]
       : command === "start"
         ? [nextBin, "start", "-H", hostname, "-p", port]
         : [nextBin, command];
   run(process.execPath, nextArgs, env);
 } else {
-  // Modo Zen: usar standalone (recomendación oficial Aikido para Next.js).
   const standaloneServer = path.join(
     process.cwd(),
     ".next",
@@ -142,46 +148,63 @@ if (!zenEnabled) {
     console.log(
       "No hay build standalone. Ejecutando npm run build (requerido por Aikido Zen)...",
     );
-    const build = spawnSync(
-      process.platform === "win32" ? "npm.cmd" : "npm",
-      ["run", "build"],
-      { cwd: process.cwd(), stdio: "inherit", shell: process.platform === "win32", env },
+    console.log(
+      "Esto puede tardar varios minutos la primera vez (normal en Windows).",
     );
+    const build = runNpmBuild(env);
     if (build.status !== 0) {
-      console.error("El build falló. No se puede iniciar Zen en modo standalone.");
+      console.error(
+        "El build falló. No se puede iniciar Zen en modo standalone.",
+      );
       process.exit(build.status || 1);
     }
   }
 
   if (!fs.existsSync(standaloneServer)) {
     console.error("No se encontró .next/standalone/server.js tras el build.");
+    console.error(
+      "Pruebe: Remove-Item -Recurse -Force .next ; npm run build ; npm run dev",
+    );
     process.exit(1);
   }
 
-  ensureStandaloneZenCopy();
-
-  // Copiar public y static si hace falta para standalone local.
-  const standaloneDir = path.join(process.cwd(), ".next", "standalone");
-  const staticSrc = path.join(process.cwd(), ".next", "static");
-  const staticDst = path.join(standaloneDir, ".next", "static");
-  if (fs.existsSync(staticSrc)) {
-    fs.mkdirSync(path.dirname(staticDst), { recursive: true });
-    fs.cpSync(staticSrc, staticDst, { recursive: true });
+  const prepared = prepareStandaloneAssets();
+  if (!prepared.ok) {
+    console.error(
+      "No se pudieron preparar los archivos del standalone. Falta: " +
+        prepared.missing.join(", "),
+    );
+    console.error(
+      "Pruebe borrar el build y regenerarlo:\n" +
+        "  Remove-Item -Recurse -Force .next\n" +
+        "  npm run build\n" +
+        "  npm run dev",
+    );
+    process.exit(1);
   }
-  const publicSrc = path.join(process.cwd(), "public");
-  const publicDst = path.join(standaloneDir, "public");
-  if (fs.existsSync(publicSrc)) {
-    fs.cpSync(publicSrc, publicDst, { recursive: true });
+
+  const zenPreload = getZenPreloadPath();
+  if (!fs.existsSync(zenPreload)) {
+    console.error(
+      "No se encontró @aikidosec/firewall. Ejecute: npm run lab:setup",
+    );
+    process.exit(1);
   }
 
   console.log(
     "Iniciando servidor standalone con Zen (vía oficial Next.js + Aikido)...",
   );
   console.log(`Escuchando en http://${hostname}:${port}`);
+  console.log(
+    "Nota: si aparece un aviso rojo de Turbopack/ESM, puede ignorarlo;",
+  );
+  console.log(
+    "este laboratorio usa standalone + wrapRequire sobre better-sqlite3.",
+  );
 
   run(
     process.execPath,
-    ["--require", ZEN_PRELOAD, standaloneServer],
+    ["--require", zenPreload, standaloneServer],
     env,
   );
 }

@@ -87,14 +87,15 @@ Cualquier cambio en estas variables requiere reiniciar la aplicación.
 
 ```bash
 npm run lab:setup
+npm run lab:rebuild
+npm run lab:reset
+npm run lab:clear-traces
+npm run lab:verify
 npm run dev
 npm run build
 npm run start
 npm run test
 npm run lint
-npm run lab:reset
-npm run lab:clear-traces
-npm run lab:verify
 ```
 
 ## Qué no se sube a GitHub
